@@ -52,6 +52,7 @@ def gen_occlusion(
             uv,
             texture_format):
         occlusion = gen_uv_texture(stage, uv, OCCLUSION, f'{TEXTURE_PATH}/occlusion.{texture_format}')
+        occlusion.CreateInput('sourceColorSpace', Sdf.ValueTypeNames.Token).Set('raw')
         occlusion.CreateInput('fallback', Sdf.ValueTypeNames.Float4).Set((1, 0, 0, 1))
         occlusion.CreateOutput('r', Sdf.ValueTypeNames.Float)
         return occlusion
@@ -182,7 +183,7 @@ def gen_material(
                 diffuse = gen_diffuse(stage, uv, texture_format)
                 specular = gen_specular(stage, uv, texture_format)
                 roughness = gen_roughness(stage, uv, texture_format)
-                if occlusion_path:
+                if occlusion_path and os.path.isfile(occlusion_path):
                         occlusion = gen_occlusion(stage, uv, texture_format)
                 else:
                         occlusion = None
