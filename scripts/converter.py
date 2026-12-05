@@ -346,7 +346,7 @@ def export_specular(
             diffuse_path,
             specular_path,
             roughness_path,
-            occlusion_path=None):
+            occlusion_path):
         print('Compressing usdz archive...')
         # Create a writer for the target usdz file
         writer = Sdf.ZipFileWriter.CreateNew(f'{base_name}.usdz')
@@ -357,7 +357,7 @@ def export_specular(
         writer.AddFile(diffuse_path, f'textures/diffuse.{texture_format}')
         writer.AddFile(specular_path, f'textures/specular.{texture_format}')
         writer.AddFile(roughness_path, f'textures/roughness.{texture_format}')
-        if occlusion_path and os.path.isfile(occlusion_path):
+        if os.path.isfile(occlusion_path):
             writer.AddFile(occlusion_path, f'textures/occlusion.{texture_format}')
 
         # Finalize the file
