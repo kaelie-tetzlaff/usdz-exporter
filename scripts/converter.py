@@ -348,7 +348,7 @@ def export_specular(
         writer.AddFile(diffuse_path, f'textures/diffuse.{texture_format}')
         writer.AddFile(specular_path, f'textures/specular.{texture_format}')
         writer.AddFile(roughness_path, f'textures/roughness.{texture_format}')
-        if os.path.isfile(occlusion_path):
+        if occlusion_path and os.path.isfile(occlusion_path):
             writer.AddFile(occlusion_path, f'textures/occlusion.{texture_format}')
 
         # Finalize the file
