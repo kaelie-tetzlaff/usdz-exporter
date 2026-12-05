@@ -137,7 +137,8 @@ def gen_output_specular(
             normal,
             diffuse,
             specular,
-            roughness):
+            roughness,
+            occlusion=None):
         print('Generating PBR output shader...')
         output = UsdShade.Shader.Define(stage, SHADER)
         output.CreateIdAttr('UsdPreviewSurface')
@@ -148,13 +149,16 @@ def gen_output_specular(
         output.CreateInput('specularColor', Sdf.ValueTypeNames.Color3f).ConnectToSource(specular.ConnectableAPI(),
                                                                                         'rgb')
         output.CreateInput('roughness', Sdf.ValueTypeNames.Float).ConnectToSource(roughness.ConnectableAPI(), 'r')
+        if occlusion:
+            output.CreateInput('occlusion', Sdf.ValueTypeNames.Float).ConnectToSource(occlusion.ConnectableAPI(), 'r')
         return output
 
 
 def gen_material(
             stage,
             texture_format,
-            metallic):
+            metallic,
+            occlusion_path=None):
         print('Generating material...')
         material = UsdShade.Material.Define(stage, MATERIAL)
         material.CreateInput('frame:stPrimvarName', Sdf.ValueTypeNames.Token).Set('st')
@@ -178,9 +182,13 @@ def gen_material(
                 diffuse = gen_diffuse(stage, uv, texture_format)
                 specular = gen_specular(stage, uv, texture_format)
                 roughness = gen_roughness(stage, uv, texture_format)
+                if occlusion_path:
+                        occlusion = gen_occlusion(stage, uv, texture_format)
+                else:
+                        occlusion = None
 
                 # Attach our material inputs to a new output shader
-                output = gen_output_specular(stage, normal, diffuse, specular, roughness)
+                output = gen_output_specular(stage, normal, diffuse, specular, roughness, occlusion)
 
         output.CreateInput('ior', Sdf.ValueTypeNames.Float).ConnectToSource(material.GetInput('ior'))
 
@@ -429,7 +437,7 @@ def main():
         mesh = gen_model(stage, args.model)
 
         # Generate our new material
-        material = gen_material(stage, args.format, args.use_metallic)
+        material = gen_material(stage, args.format, args.use_metallic, args.occlusion)
 
         # Bind the material to the mesh
         UsdShade.MaterialBindingAPI(mesh).Bind(material)
