@@ -41,6 +41,7 @@ def gen_normal(
             uv,
             texture_format):
         normal = gen_uv_texture(stage, uv, NORMAL, f'{TEXTURE_PATH}/normal.{texture_format}')
+        normal.CreateInput('sourceColorSpace', Sdf.ValueTypeNames.Token).Set('raw')
         normal.CreateOutput('rgb', Sdf.ValueTypeNames.Float3)
         normal.CreateInput('wrapS', Sdf.ValueTypeNames.Token).Set('black')
         normal.CreateInput('wrapT', Sdf.ValueTypeNames.Token).Set('clamp')
@@ -63,6 +64,7 @@ def gen_metallic(
             uv,
             texture_format):
         metallic = gen_uv_texture(stage, uv, METALLIC, f'{TEXTURE_PATH}/metallic.{texture_format}')
+        metallic.CreateInput('sourceColorSpace', Sdf.ValueTypeNames.Token).Set('raw')
         metallic.CreateOutput('b', Sdf.ValueTypeNames.Float)
         return metallic
 
@@ -99,6 +101,7 @@ def gen_roughness(
             uv,
             texture_format):
         roughness = gen_uv_texture(stage, uv, ROUGHNESS, f'{TEXTURE_PATH}/roughness.{texture_format}')
+        roughness.CreateInput('sourceColorSpace', Sdf.ValueTypeNames.Token).Set('raw')
         roughness.CreateOutput('r', Sdf.ValueTypeNames.Float)
         return roughness
 

@@ -84,3 +84,25 @@ class OcclusionMaterialTests(unittest.TestCase):
                             self.assertEqual(source.GetPrim().GetPath(), converter.OCCLUSION)
                             self.assertEqual(channel, "r")
                             self.assertEqual(texture.GetInput("file").Get().path, "textures/occlusion.png")
+
+
+class TextureColorSpaceTests(unittest.TestCase):
+    def test_only_data_maps_override_the_default_color_space(self):
+        workflows = (
+            (False, (converter.NORMAL, converter.ROUGHNESS), (converter.DIFFUSE, converter.SPECULAR)),
+            (True, (converter.NORMAL, converter.ROUGHNESS, converter.METALLIC), (converter.ALBEDO,)),
+        )
+        for metallic, data_maps, color_maps in workflows:
+            stage = Usd.Stage.CreateInMemory()
+            converter.gen_material(stage, "png", metallic)
+
+            for path in data_maps + color_maps:
+                with self.subTest(metallic=metallic, path=str(path)):
+                    texture = UsdShade.Shader.Get(stage, path)
+                    self.assertTrue(texture)
+                    color_space = texture.GetInput("sourceColorSpace")
+                    if path in data_maps:
+                        self.assertTrue(color_space)
+                        self.assertEqual(color_space.Get(), "raw")
+                    else:
+                        self.assertFalse(color_space)
