@@ -126,7 +126,8 @@ def gen_output_metallic(
         output.CreateIdAttr('UsdPreviewSurface')
         output.CreateInput('useSpecularWorkflow', Sdf.ValueTypeNames.Int).Set(0)
         output.CreateInput('normal', Sdf.ValueTypeNames.Normal3f).ConnectToSource(normal.ConnectableAPI(), 'rgb')
-        output.CreateInput('occlusion', Sdf.ValueTypeNames.Float).ConnectToSource(occlusion.ConnectableAPI(), 'r')
+        if occlusion:
+            output.CreateInput('occlusion', Sdf.ValueTypeNames.Float).ConnectToSource(occlusion.ConnectableAPI(), 'r')
         output.CreateInput('roughness', Sdf.ValueTypeNames.Float).ConnectToSource(roughness.ConnectableAPI(), 'g')
         output.CreateInput('metallic', Sdf.ValueTypeNames.Float).ConnectToSource(metallic.ConnectableAPI(), 'b')
         output.CreateInput('diffuseColor', Sdf.ValueTypeNames.Color3f).ConnectToSource(albedo.ConnectableAPI(), 'rgb')
@@ -171,9 +172,12 @@ def gen_material(
 
         # Create our texture shaders
         normal = gen_normal(stage, uv, texture_format)
+        occlusion = None
+        if occlusion_path and os.path.isfile(occlusion_path):
+                occlusion = gen_occlusion(stage, uv, texture_format)
+
         if metallic:
                 albedo = gen_albedo(stage, uv, texture_format)
-                occlusion = gen_occlusion(stage, uv, texture_format)
                 roughness = gen_roughness(stage, uv, texture_format)
                 metallic = gen_metallic(stage, uv, texture_format)
 
@@ -183,10 +187,6 @@ def gen_material(
                 diffuse = gen_diffuse(stage, uv, texture_format)
                 specular = gen_specular(stage, uv, texture_format)
                 roughness = gen_roughness(stage, uv, texture_format)
-                if occlusion_path and os.path.isfile(occlusion_path):
-                        occlusion = gen_occlusion(stage, uv, texture_format)
-                else:
-                        occlusion = None
 
                 # Attach our material inputs to a new output shader
                 output = gen_output_specular(stage, normal, diffuse, specular, roughness, occlusion)

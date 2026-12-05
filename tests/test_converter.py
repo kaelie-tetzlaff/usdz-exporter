@@ -3,6 +3,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import call, patch
 
+from pxr import Usd, UsdShade
+
 from scripts import converter
 
 
@@ -52,3 +54,33 @@ class OcclusionExportTests(unittest.TestCase):
                         if entry.args[1] == "textures/occlusion.png"
                     ]
                     self.assertEqual(occlusion_calls, expected)
+
+
+class OcclusionMaterialTests(unittest.TestCase):
+    def test_occlusion_connection_requires_an_existing_file(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            directory = Path(temp_dir)
+            existing = directory / "occlusion.png"
+            existing.touch()
+            cases = (
+                (None, False),
+                (str(directory / "missing.png"), False),
+                (str(directory), False),
+                (str(existing), True),
+            )
+            for metallic in (False, True):
+                for path, has_texture in cases:
+                    with self.subTest(metallic=metallic, path=path):
+                        stage = Usd.Stage.CreateInMemory()
+                        converter.gen_material(stage, "png", metallic, path)
+
+                        shader = UsdShade.Shader.Get(stage, converter.SHADER)
+                        texture = UsdShade.Shader.Get(stage, converter.OCCLUSION)
+                        occlusion = shader.GetInput("occlusion")
+                        self.assertEqual(bool(texture), has_texture)
+                        self.assertEqual(bool(occlusion), has_texture)
+                        if has_texture:
+                            source, channel, _ = occlusion.GetConnectedSource()
+                            self.assertEqual(source.GetPrim().GetPath(), converter.OCCLUSION)
+                            self.assertEqual(channel, "r")
+                            self.assertEqual(texture.GetInput("file").Get().path, "textures/occlusion.png")
