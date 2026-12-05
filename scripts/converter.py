@@ -329,7 +329,7 @@ def export_metallic(
         writer.AddFile(f'{base_name}.usda', 'model.usda')
         writer.AddFile(normal_path, f'textures/normal.{texture_format}')
         writer.AddFile(albedo_path, f'textures/albedo.{texture_format}')
-        if os.path.isfile(occlusion_path):
+        if occlusion_path and os.path.isfile(occlusion_path):
                 writer.AddFile(occlusion_path, f'textures/occlusion.{texture_format}')
         writer.AddFile(roughness_path, f'textures/roughness.{texture_format}')
         writer.AddFile(metallic_path, f'textures/metallic.{texture_format}')
@@ -357,7 +357,7 @@ def export_specular(
         writer.AddFile(diffuse_path, f'textures/diffuse.{texture_format}')
         writer.AddFile(specular_path, f'textures/specular.{texture_format}')
         writer.AddFile(roughness_path, f'textures/roughness.{texture_format}')
-        if os.path.isfile(occlusion_path):
+        if occlusion_path and os.path.isfile(occlusion_path):
             writer.AddFile(occlusion_path, f'textures/occlusion.{texture_format}')
 
         # Finalize the file
