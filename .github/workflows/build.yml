@@ -58,6 +58,11 @@ jobs:
           name: ${{ matrix.artifact_name }}
           path: ${{ matrix.asset_path }}
 
+      - name: Run tests
+        run: python -m pytest tests/test_converter.py -v
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+
       - name: Upload to GitHub Release
         if: github.ref_type == 'tag'
         shell: bash
