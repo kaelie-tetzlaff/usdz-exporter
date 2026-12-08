@@ -60,7 +60,7 @@ jobs:
           path: ${{ matrix.asset_path }}
 
       - name: Run tests
-        run: python -m pytest tests/test_converter.py -v
+        run: python -m unittest discover -s tests -p test_converter.py -v
         env:
           PYTHONPATH: ${{ github.workspace }}
 
