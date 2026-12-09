@@ -41,6 +41,7 @@ def gen_normal(
             uv,
             texture_format):
         normal = gen_uv_texture(stage, uv, NORMAL, f'{TEXTURE_PATH}/normal.{texture_format}')
+        normal.CreateInput('sourceColorSpace', Sdf.ValueTypeNames.Token).Set('raw')
         normal.CreateOutput('rgb', Sdf.ValueTypeNames.Float3)
         normal.CreateInput('wrapS', Sdf.ValueTypeNames.Token).Set('black')
         normal.CreateInput('wrapT', Sdf.ValueTypeNames.Token).Set('clamp')
@@ -52,6 +53,7 @@ def gen_occlusion(
             uv,
             texture_format):
         occlusion = gen_uv_texture(stage, uv, OCCLUSION, f'{TEXTURE_PATH}/occlusion.{texture_format}')
+        occlusion.CreateInput('sourceColorSpace', Sdf.ValueTypeNames.Token).Set('raw')
         occlusion.CreateInput('fallback', Sdf.ValueTypeNames.Float4).Set((1, 0, 0, 1))
         occlusion.CreateOutput('r', Sdf.ValueTypeNames.Float)
         return occlusion
@@ -62,6 +64,7 @@ def gen_metallic(
             uv,
             texture_format):
         metallic = gen_uv_texture(stage, uv, METALLIC, f'{TEXTURE_PATH}/metallic.{texture_format}')
+        metallic.CreateInput('sourceColorSpace', Sdf.ValueTypeNames.Token).Set('raw')
         metallic.CreateOutput('b', Sdf.ValueTypeNames.Float)
         return metallic
 
@@ -98,6 +101,7 @@ def gen_roughness(
             uv,
             texture_format):
         roughness = gen_uv_texture(stage, uv, ROUGHNESS, f'{TEXTURE_PATH}/roughness.{texture_format}')
+        roughness.CreateInput('sourceColorSpace', Sdf.ValueTypeNames.Token).Set('raw')
         roughness.CreateOutput('r', Sdf.ValueTypeNames.Float)
         return roughness
 
@@ -125,7 +129,8 @@ def gen_output_metallic(
         output.CreateIdAttr('UsdPreviewSurface')
         output.CreateInput('useSpecularWorkflow', Sdf.ValueTypeNames.Int).Set(0)
         output.CreateInput('normal', Sdf.ValueTypeNames.Normal3f).ConnectToSource(normal.ConnectableAPI(), 'rgb')
-        output.CreateInput('occlusion', Sdf.ValueTypeNames.Float).ConnectToSource(occlusion.ConnectableAPI(), 'r')
+        if occlusion:
+            output.CreateInput('occlusion', Sdf.ValueTypeNames.Float).ConnectToSource(occlusion.ConnectableAPI(), 'r')
         output.CreateInput('roughness', Sdf.ValueTypeNames.Float).ConnectToSource(roughness.ConnectableAPI(), 'g')
         output.CreateInput('metallic', Sdf.ValueTypeNames.Float).ConnectToSource(metallic.ConnectableAPI(), 'b')
         output.CreateInput('diffuseColor', Sdf.ValueTypeNames.Color3f).ConnectToSource(albedo.ConnectableAPI(), 'rgb')
@@ -137,7 +142,8 @@ def gen_output_specular(
             normal,
             diffuse,
             specular,
-            roughness):
+            roughness,
+            occlusion=None):
         print('Generating PBR output shader...')
         output = UsdShade.Shader.Define(stage, SHADER)
         output.CreateIdAttr('UsdPreviewSurface')
@@ -148,13 +154,16 @@ def gen_output_specular(
         output.CreateInput('specularColor', Sdf.ValueTypeNames.Color3f).ConnectToSource(specular.ConnectableAPI(),
                                                                                         'rgb')
         output.CreateInput('roughness', Sdf.ValueTypeNames.Float).ConnectToSource(roughness.ConnectableAPI(), 'r')
+        if occlusion:
+            output.CreateInput('occlusion', Sdf.ValueTypeNames.Float).ConnectToSource(occlusion.ConnectableAPI(), 'r')
         return output
 
 
 def gen_material(
             stage,
             texture_format,
-            metallic):
+            metallic,
+            occlusion_path=None):
         print('Generating material...')
         material = UsdShade.Material.Define(stage, MATERIAL)
         material.CreateInput('frame:stPrimvarName', Sdf.ValueTypeNames.Token).Set('st')
@@ -166,9 +175,12 @@ def gen_material(
 
         # Create our texture shaders
         normal = gen_normal(stage, uv, texture_format)
+        occlusion = None
+        if occlusion_path and os.path.isfile(occlusion_path):
+                occlusion = gen_occlusion(stage, uv, texture_format)
+
         if metallic:
                 albedo = gen_albedo(stage, uv, texture_format)
-                occlusion = gen_occlusion(stage, uv, texture_format)
                 roughness = gen_roughness(stage, uv, texture_format)
                 metallic = gen_metallic(stage, uv, texture_format)
 
@@ -180,7 +192,7 @@ def gen_material(
                 roughness = gen_roughness(stage, uv, texture_format)
 
                 # Attach our material inputs to a new output shader
-                output = gen_output_specular(stage, normal, diffuse, specular, roughness)
+                output = gen_output_specular(stage, normal, diffuse, specular, roughness, occlusion)
 
         output.CreateInput('ior', Sdf.ValueTypeNames.Float).ConnectToSource(material.GetInput('ior'))
 
@@ -320,7 +332,7 @@ def export_metallic(
         writer.AddFile(f'{base_name}.usda', 'model.usda')
         writer.AddFile(normal_path, f'textures/normal.{texture_format}')
         writer.AddFile(albedo_path, f'textures/albedo.{texture_format}')
-        if os.path.isfile(occlusion_path):
+        if occlusion_path and os.path.isfile(occlusion_path):
                 writer.AddFile(occlusion_path, f'textures/occlusion.{texture_format}')
         writer.AddFile(roughness_path, f'textures/roughness.{texture_format}')
         writer.AddFile(metallic_path, f'textures/metallic.{texture_format}')
@@ -336,7 +348,8 @@ def export_specular(
             normal_path,
             diffuse_path,
             specular_path,
-            roughness_path):
+            roughness_path,
+            occlusion_path):
         print('Compressing usdz archive...')
         # Create a writer for the target usdz file
         writer = Sdf.ZipFileWriter.CreateNew(f'{base_name}.usdz')
@@ -347,6 +360,8 @@ def export_specular(
         writer.AddFile(diffuse_path, f'textures/diffuse.{texture_format}')
         writer.AddFile(specular_path, f'textures/specular.{texture_format}')
         writer.AddFile(roughness_path, f'textures/roughness.{texture_format}')
+        if occlusion_path and os.path.isfile(occlusion_path):
+            writer.AddFile(occlusion_path, f'textures/occlusion.{texture_format}')
 
         # Finalize the file
         writer.Save()
@@ -426,7 +441,7 @@ def main():
         mesh = gen_model(stage, args.model)
 
         # Generate our new material
-        material = gen_material(stage, args.format, args.use_metallic)
+        material = gen_material(stage, args.format, args.use_metallic, args.occlusion)
 
         # Bind the material to the mesh
         UsdShade.MaterialBindingAPI(mesh).Bind(material)
@@ -439,7 +454,8 @@ def main():
                 export_metallic(base_name, args.format, args.normal, args.albedo, args.occlusion, args.roughness,
                                 args.metallic)
         else:
-                export_specular(base_name, args.format, args.normal, args.diffuse, args.specular, args.roughness)
+                export_specular(base_name, args.format, args.normal, args.diffuse, args.specular, args.roughness,
+                                args.occlusion)
 
         # Clean up no longer needed files
         cleanup(base_name)
