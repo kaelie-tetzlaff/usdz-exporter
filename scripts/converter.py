@@ -281,8 +281,8 @@ def gen_model(stage, model_path):
         print('Translating normal data...')
         normals = read_attribute(gltf, primitive.attributes.NORMAL, 3)
 
-        # Bind normals to USD mesh
-        mesh.GetNormalsAttr().Set(normals)
+        # Bind normals to USD mesh, expanded through indices to face-vertex order
+        mesh.GetNormalsAttr().Set([normals[i] for i in indices])
         mesh.SetNormalsInterpolation(UsdGeom.Tokens.faceVarying)
 
         # Get UV data
