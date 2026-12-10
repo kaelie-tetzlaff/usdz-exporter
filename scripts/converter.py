@@ -202,6 +202,46 @@ def gen_material(
         return material
 
 
+def read_attribute(gltf, accessor_index, component_count):
+    """Read a float attribute honoring bufferView byteStride."""
+    accessor = gltf.accessors[accessor_index]
+    bufferView = gltf.bufferViews[accessor.bufferView]
+    buffer = gltf.buffers[bufferView.buffer]
+    data = gltf.get_data_from_buffer_uri(buffer.uri)
+
+    elem_size = component_count * 4
+    stride = bufferView.byteStride or elem_size
+    fmt = '<' + 'f' * component_count
+
+    values = []
+    for i in range(accessor.count):
+        index = bufferView.byteOffset + accessor.byteOffset + i * stride
+        values.append(struct.unpack(fmt, data[index:index + elem_size]))
+    return values
+
+
+def read_indices(gltf, accessor_index):
+    """Read scalar index data honoring bufferView byteStride."""
+    accessor = gltf.accessors[accessor_index]
+    bufferView = gltf.bufferViews[accessor.bufferView]
+    buffer = gltf.buffers[bufferView.buffer]
+    data = gltf.get_data_from_buffer_uri(buffer.uri)
+
+    comp_type = accessor.componentType
+    type_map = {
+        5121: ('<B', 1),  # UNSIGNED_BYTE
+        5123: ('<H', 2),  # UNSIGNED_SHORT
+        5125: ('<I', 4),  # UNSIGNED_INT
+    }
+    fmt, comp_size = type_map[comp_type]
+    stride = bufferView.byteStride or comp_size
+
+    return [struct.unpack(fmt, data[
+        bufferView.byteOffset + accessor.byteOffset + i * stride:
+        bufferView.byteOffset + accessor.byteOffset + i * stride + comp_size
+    ])[0] for i in range(accessor.count)]
+
+
 def gen_model(stage, model_path):
         print('Generating model...')
         xform = UsdGeom.Xform.Define(stage, ROOT_FORM)
@@ -224,59 +264,31 @@ def gen_model(stage, model_path):
 
         # Get point and face data
         print('Translating position and face data...')
-        accessor = gltf.accessors[primitive.attributes.POSITION]
-        bufferView = gltf.bufferViews[accessor.bufferView]
-        buffer = gltf.buffers[bufferView.buffer]
-        data = gltf.get_data_from_buffer_uri(buffer.uri)
-
-        # Pull each tuple (in 3s) from the data
-        vertices = []
-        for i in range(accessor.count):
-                index = bufferView.byteOffset + accessor.byteOffset + i * 12
-                d = data[index:index + 12]
-                v = struct.unpack("<fff", d)
-                vertices.append(v)
+        pos_accessor = gltf.accessors[primitive.attributes.POSITION]
+        vertices = read_attribute(gltf, primitive.attributes.POSITION, 3)
 
         # Bind points to USD mesh
         mesh.GetPointsAttr().Set(vertices)
-        mesh.GetExtentAttr().Set((accessor.min, accessor.max))
-        mesh.GetFaceVertexIndicesAttr().Set(range(accessor.count))
-        mesh.GetFaceVertexCountsAttr().Set([3] * int(accessor.count / 3))
+        mesh.GetExtentAttr().Set((pos_accessor.min, pos_accessor.max))
+        if primitive.indices is not None:
+                indices = read_indices(gltf, primitive.indices)
+        else:
+                indices = list(range(len(vertices)))
+        mesh.GetFaceVertexIndicesAttr().Set(indices)
+        mesh.GetFaceVertexCountsAttr().Set([3] * (len(indices) // 3))
 
         # Get normal data
         print('Translating normal data...')
-        accessor = gltf.accessors[primitive.attributes.NORMAL]
-        bufferView = gltf.bufferViews[accessor.bufferView]
-        buffer = gltf.buffers[bufferView.buffer]
-        data = gltf.get_data_from_buffer_uri(buffer.uri)
+        normals = read_attribute(gltf, primitive.attributes.NORMAL, 3)
 
-        # Pull each tuple (in 3s) from the data
-        normals = []
-        for i in range(accessor.count):
-                index = bufferView.byteOffset + accessor.byteOffset + i * 12
-                d = data[index:index + 12]
-                v = struct.unpack("<fff", d)
-                normals.append(v)
-
-        # Bind normals to USD mesh
-        mesh.GetNormalsAttr().Set(normals)
+        # Bind normals to USD mesh, expanded through indices to face-vertex order
+        mesh.GetNormalsAttr().Set([normals[i] for i in indices])
         mesh.SetNormalsInterpolation(UsdGeom.Tokens.faceVarying)
 
         # Get UV data
         print('Translating UV data...')
-        accessor = gltf.accessors[primitive.attributes.TEXCOORD_0]
-        bufferView = gltf.bufferViews[accessor.bufferView]
-        buffer = gltf.buffers[bufferView.buffer]
-        data = gltf.get_data_from_buffer_uri(buffer.uri)
-
-        # Pull each tuple (in 2s) from the data
-        uv = []
-        for i in range(accessor.count):
-                index = bufferView.byteOffset + accessor.byteOffset + i * 8
-                d = data[index:index + 8]
-                x, y = struct.unpack("<ff", d)
-                # Invert y-axis
-                uv.append((x, 1 - y))
+        uv_accessor = gltf.accessors[primitive.attributes.TEXCOORD_0]
+        uv = [(x, 1 - y) for x, y in read_attribute(gltf, primitive.attributes.TEXCOORD_0, 2)]
 
         # Bind UV to ST in USD mesh
         st = UsdGeom.PrimvarsAPI(mesh).CreatePrimvar(
@@ -285,22 +297,12 @@ def gen_model(stage, model_path):
                 UsdGeom.Tokens.faceVarying
         )
         st.Set(uv)
-        st.SetIndices(range(accessor.count))
+        st.SetIndices(indices)
 
         # Get tangent data
         print('Translating tangent data...')
-        accessor = gltf.accessors[primitive.attributes.TANGENT]
-        bufferView = gltf.bufferViews[accessor.bufferView]
-        buffer = gltf.buffers[bufferView.buffer]
-        data = gltf.get_data_from_buffer_uri(buffer.uri)
-
-        # Pull each tuple (in 4s) from the data
-        tangent = []
-        for i in range(accessor.count):
-                index = bufferView.byteOffset + accessor.byteOffset + i * 16
-                d = data[index:index + 16]
-                v = struct.unpack("<ffff", d)
-                tangent.append(v)
+        tangent_accessor = gltf.accessors[primitive.attributes.TANGENT]
+        tangent = read_attribute(gltf, primitive.attributes.TANGENT, 4)
 
         # Bind UV to ST in USD mesh
         tangents = UsdGeom.PrimvarsAPI(mesh).CreatePrimvar(
@@ -309,7 +311,7 @@ def gen_model(stage, model_path):
                 UsdGeom.Tokens.vertex
         )
         tangents.Set(tangent)
-        tangents.SetIndices(range(accessor.count))
+        tangents.SetIndices(range(tangent_accessor.count))
 
         print('Applying miscellaneous attributes...')
         mesh.GetSubdivisionSchemeAttr().Set(UsdGeom.Tokens.none)
